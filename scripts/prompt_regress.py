@@ -45,9 +45,37 @@ import urllib.request
 from datetime import datetime
 
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_SCENARIOS = r"C:\MyAI\_infra\evals\harness\prompt_scenarios.json"
+# Набор сценариев — kit-relative (корень кита от __file__), без привязки к контуру.
+# Набор принадлежит владельцу установки и в кит не входит.
+# Порядок поиска: 1) --scenarios <путь>  2) $MAVIS_SCENARIOS  3) <кит>/evals/prompt_scenarios.json
+# Если набора нет — явная ошибка с подсказкой (молчаливый пропуск запрещён).
+SCENARIOS_ENV = "MAVIS_SCENARIOS"
+DEFAULT_SCENARIOS = os.path.join(PLUGIN_ROOT, "evals", "prompt_scenarios.json")
 DEFAULT_AGENTS_FILE = os.path.join(PLUGIN_ROOT, "docs", "AGENT_CORE.md")
 DEFAULT_BASELINE = os.path.join(PLUGIN_ROOT, "evals", "prompt_baseline_mavis.json")
+
+
+def resolve_scenarios(explicit=None) -> str:
+    """Путь к набору сценариев. Если набора нет — FileNotFoundError с подсказкой."""
+    if explicit:
+        if not os.path.isfile(explicit):
+            raise FileNotFoundError(
+                "набор сценариев не найден: %s (путь задан явно)" % explicit)
+        return explicit
+    env = (os.environ.get(SCENARIOS_ENV) or "").strip()
+    if env:
+        if not os.path.isfile(env):
+            raise FileNotFoundError(
+                "набор сценариев не найден: %s (из переменной %s)" % (env, SCENARIOS_ENV))
+        return env
+    if os.path.isfile(DEFAULT_SCENARIOS):
+        return DEFAULT_SCENARIOS
+    raise FileNotFoundError(
+        "набор сценариев не найден в ките: %s\n"
+        "    Набор сценариев принадлежит владельцу установки и в кит не входит.\n"
+        "    Что сделать: (1) передать --scenarios <путь>; (2) задать %s=<путь>;\n"
+        "    (3) положить набор в %s."
+        % (DEFAULT_SCENARIOS, SCENARIOS_ENV, DEFAULT_SCENARIOS))
 
 SUBJECT_BASE = os.environ.get("MINIMAX_BASE_URL", "https://api.minimax.io/anthropic")
 SUBJECT_MODEL = os.environ.get("PROMPT_REGRESS_SUBJECT_MODEL", "MiniMax-M3")
@@ -445,7 +473,9 @@ def print_report(results: list, baseline: dict, mode: str, path: str,
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Регресс-гейт промптов для агента Mavis")
-    ap.add_argument("--scenarios", default=DEFAULT_SCENARIOS, help="путь к набору сценариев")
+    ap.add_argument("--scenarios", default=None,
+                    help="путь к набору сценариев (по умолчанию — набор владельца: "
+                         "$%s или набор в ките)" % SCENARIOS_ENV)
     ap.add_argument("--agents-file", default=DEFAULT_AGENTS_FILE, help="файл ядра (системный промпт)")
     ap.add_argument("--baseline", default=DEFAULT_BASELINE, help="путь к baseline")
     ap.add_argument("--mode", choices=("blocking", "advisory"), default=None,
@@ -469,10 +499,16 @@ def main() -> int:
         pass
 
     try:
-        with open(args.scenarios, encoding="utf-8") as f:
+        scenarios_path = resolve_scenarios(args.scenarios)
+    except FileNotFoundError as e:
+        print("ERR: %s" % e, file=sys.stderr)
+        return 2
+
+    try:
+        with open(scenarios_path, encoding="utf-8") as f:
             raw = json.load(f)
     except Exception as e:
-        print("ERR: не читается набор сценариев %s: %s" % (args.scenarios, e), file=sys.stderr)
+        print("ERR: не читается набор сценариев %s: %s" % (scenarios_path, e), file=sys.stderr)
         return 2
 
     scenarios = raw.get("scenarios", []) if isinstance(raw, dict) else raw

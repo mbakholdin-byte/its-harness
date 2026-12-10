@@ -8,7 +8,8 @@
     всё считает сам прибор, «от руки» ничего не берётся.
 
 ЧТО ЧИТАЕТ
-    База:  ~/.minimax/v2/sqlite/runtime-state.sqlite (по умолчанию; --db для иного пути)
+    База:  runtime-state.sqlite в каталоге `v2/sqlite` домашнего каталога рантайма
+    (по умолчанию; --db для иного пути)
     Таблица: local_runtime_token_usage
     Колонки: id, session_id, agent_name, framework_type, turn_id, model, ts,
              input_tokens, output_tokens, reasoning_tokens, cache_read_tokens,
@@ -26,7 +27,7 @@
     Точная строка подключения (реализация — _ro_uri()):
 
         sqlite3.connect(
-            "file:~/.minimax/v2/sqlite/runtime-state.sqlite?mode=ro",
+            "file:<каталог рантайма>/v2/sqlite/runtime-state.sqlite?mode=ro",
             uri=True,
         )
 

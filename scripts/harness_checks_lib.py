@@ -47,6 +47,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import os
 import sys
 from pathlib import Path
 
@@ -188,7 +189,7 @@ def secrets_audit(paths, name: str, redact_script: Path | str | None = None,
 # ---------------------------------------------------------------------------
 # 4b. check_links — живость http(s)-ссылок в md/yaml (2026-11-11, hermes-002 §3.3a)
 # ---------------------------------------------------------------------------
-LINK_CACHE_DEFAULT = Path(r"C:\MyAI\_infra\state\link-check-cache.json")
+LINK_CACHE_DEFAULT = Path(os.environ.get("MAVIS_STATE_DIR", r"C:\MyAI\_infra\state")) / "link-check-cache.json"
 LINK_CACHE_TTL_SEC = 24 * 3600
 
 

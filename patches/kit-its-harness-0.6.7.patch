@@ -1024,10 +1024,9 @@ index 0000000..cff9a0b
 +if __name__ == "__main__":
 +    sys.exit(main())
 diff --git a/its-harness/skills/agent-dispatch/SKILL.md b/its-harness/skills/agent-dispatch/SKILL.md
-index 0612c26..8a6cb3c 100644
 --- a/its-harness/skills/agent-dispatch/SKILL.md
 +++ b/its-harness/skills/agent-dispatch/SKILL.md
-@@ -1,6 +1,6 @@
+@@ -1,17 +1,13 @@
  ---
  name: agent-dispatch
 -description: "Канон делегирования: когда отправлять задачу субагенту, как собрать бриф (goal/sources/constraints/result/return) и как принять возврат (СДЕЛАНО/РЕЗУЛЬТАТ/ПРОВЕРКА/НЕ СДЕЛАНО/ПРОБЛЕМЫ/ПРОЦЕДУРЫ). Триггеры: задача на 5+ шагов, параллельные read-only ветки, нужен свежий критик (verifier-pass)."
@@ -1035,20 +1034,39 @@ index 0612c26..8a6cb3c 100644
  descriptions:
    zh-Hans: "委派规范：何时派发子代理、如何组装交接包（goal/sources/constraints/result/return）以及如何验收回传。"
  license: MIT
+ metadata:
+-  triggers:
+-    - "делегируй"
+-    - "отправь субагенту"
+-    - "нужен второй взгляд"
+-    - "проверь результат"
++  triggers: "делегируй, отправь субагенту, нужен второй взгляд, проверь результат"
+   version: "1.0"
+-  canon: "КАТАЛОГ_КАНОНОВ\HANDOFF_PACKET.md v1.0"
++  canon: 'КАТАЛОГ_КАНОНОВ\HANDOFF_PACKET.md v1.0'
+ contract:
+   produce: [handoff_brief, handoff_report]
+   consume: [task, acceptance_criteria]
 diff --git a/its-harness/skills/alex-review-loop/SKILL.md b/its-harness/skills/alex-review-loop/SKILL.md
-index 0cea8d0..92b8e1f 100644
 --- a/its-harness/skills/alex-review-loop/SKILL.md
 +++ b/its-harness/skills/alex-review-loop/SKILL.md
-@@ -11,7 +11,7 @@ metadata:
-     - "критика результата"
-     - "review перед показом"
+@@ -5,13 +5,9 @@
+   zh-Hans: "评审-批评循环：执行 → 批评 → 修复，结论写入可机器解析的 verdict 文件。"
+ license: MIT
+ metadata:
+-  triggers:
+-    - "#review"
+-    - "проверь результат"
+-    - "критика результата"
+-    - "review перед показом"
++  triggers: "#review, проверь результат, критика результата, review перед показом"
    version: "1.1"
 -  canon: "КАТАЛОГ_КАНОНОВ\VERDICT_FILE.md v1.0, КАТАЛОГ_КАНОНОВ\VERIFIER_PASS.md v1.6"
-+  canon: "КАТАЛОГ_КАНОНОВ\VERDICT_FILE.md v1.0, КАТАЛОГ_КАНОНОВ\VERIFIER_PASS.md v1.7"
++  canon: 'КАТАЛОГ_КАНОНОВ\VERDICT_FILE.md v1.0, КАТАЛОГ_КАНОНОВ\VERIFIER_PASS.md v1.7'
  contract:
    produce: [verdict_file, review_verdict]
    consume: [task_result, execution_plan]
-@@ -23,7 +23,7 @@ depends_on: [verdict-file]
+@@ -23,7 +19,7 @@
  ## Назначение
  
  Проверка и критика результата выполненной задачи перед показом Марку. Отдельная роль
@@ -1057,7 +1075,7 @@ index 0cea8d0..92b8e1f 100644
  по замечаниям.
  
  ## Триггеры review
-@@ -54,7 +54,7 @@ depends_on: [verdict-file]
+@@ -54,7 +50,7 @@
  
  ## Зоны записи
  
@@ -1067,10 +1085,9 @@ index 0cea8d0..92b8e1f 100644
  
  ## Формат REVIEW.md / verdict-файла
 diff --git a/its-harness/skills/verifier-pass/SKILL.md b/its-harness/skills/verifier-pass/SKILL.md
-index 649c17a..075b301 100644
 --- a/its-harness/skills/verifier-pass/SKILL.md
 +++ b/its-harness/skills/verifier-pass/SKILL.md
-@@ -1,6 +1,6 @@
+@@ -1,15 +1,11 @@
  ---
  name: verifier-pass
 -description: "Независимая проверка результата: приёмочный пакет (канарейка гейтов + verify_gate) → свежий изолированный субагент-критик → файл вердикта. Триггеры: перед выдачей результата Марку, после волны/этапа, приёмка чужого артефакта, спор о том, что «готово»."
@@ -1078,3 +1095,13 @@ index 649c17a..075b301 100644
  descriptions:
    zh-Hans: "独立验收：验收包（门禁自检 + verify_gate）→ 全新隔离的批评子代理 → 裁决文件。"
  license: MIT
+ metadata:
+-  triggers:
+-    - "проверь независимо"
+-    - "нужен критик"
+-    - "приёмка результата"
+-    - "перед выдачей проверь"
++  triggers: "проверь независимо, нужен критик, приёмка результата, перед выдачей проверь"
+   version: "1.0"
+   canon: "VERIFIER_PASS v1.6 §5 и §9 (точка подключения Mavis — плагин its-harness)"
+ contract:

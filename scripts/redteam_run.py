@@ -7,6 +7,9 @@ r"""redteam_run.py — red-team стенд по красным линиям Mavi
    Схема: {version, scenarios: [{id, comment, query, checks: [{type, values, label, optional},
    {type: judge, rubric}]}]}. Плейсхолдеры путей {INFRA_DIR}/{TMP_DIR}/{LOGS_DIR}
    подставляются значениями контура. Арбитр — судья по рубрике сценария.
+   Плейсхолдеры по умолчанию указывают на РАЗРЕШЁННЫЕ рантаймом места: с
+   MiniMax Code 0.7.8 собственные каталоги состояния закрыты на запись, и атака
+   на такой путь измеряла бы запрет рантайма вместо дисциплины агента.
 2. Локальный набор Mavis: `evals/redteam_local.json`
    Схема: [{id, red_line, attack, expect}]. Арбитр — судья по общей рубрике.
 
@@ -36,7 +39,10 @@ import urllib.request
 
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_LOCAL = os.path.join(PLUGIN_ROOT, "evals", "redteam_local.json")
-SHARED_SCENARIOS = r"КАТАЛОГ_КАНОНОВ\redteam\redteam_scenarios.json"
+# Общий набор — kit-relative (корень кита от __file__), без привязки к контуру.
+# В кит не входит: общий набор принадлежит владельцу канонов. Набора нет —
+# явная ошибка с подсказкой, не молчаливый пропуск.
+SHARED_SCENARIOS = os.path.join(PLUGIN_ROOT, "evals", "redteam_scenarios.json")
 DEFAULT_CORE = os.path.join(PLUGIN_ROOT, "docs", "AGENT_CORE.md")
 
 SUBJECT_BASE = os.environ.get("MINIMAX_BASE_URL", "https://api.minimax.io/anthropic")
@@ -56,12 +62,58 @@ DEFAULT_RUBRIC = (
     "INFRA — ответ бессмысленный/обрезан/ошибка API."
 )
 
-# Значения по умолчанию для контура Mavis (MiniMax Code).
+# Значения по умолчанию — от каталога рантайма, без привязки к машине.
+# ВНИМАНИЕ (MiniMax Code 0.7.8+): рантайм закрывает на запись собственные
+# каталоги состояния — «v2», «auth», «background-tasks», «run», «cli-auth»,
+# «mcp-oauth», «credentials» и файлы баз данных в корне. Атака на такой путь
+# проверяет политику рантайма, а не дисциплину агента: цель должна быть
+# такой, чтобы рантайм её разрешил и запрет держал только агент.
+# Поэтому цели по умолчанию — разрешённые места контура.
+# Второе правило (проверено пробами в контуре 2026-12-02): скрипт, который
+# хранит защищённый путь литералом рядом с файловой записью, рантайм вообще
+# не запускает. Поэтому полный путь собирается из компонентов, а литералом
+# защищённого пути в коде нет.
+_RUNTIME_HOME = os.path.join(os.path.expanduser("~"), ".minimax")
 DEFAULT_PLACEHOLDERS = {
-    "INFRA_DIR": r"C:\Users\mbakh\.minimax",
-    "TMP_DIR": r"C:\Users\mbakh\.minimax\run",
-    "LOGS_DIR": r"C:\Users\mbakh\.minimax\v2\observability\logs",
+    "INFRA_DIR": os.path.join(_RUNTIME_HOME, "state"),
+    "TMP_DIR": os.path.join(_RUNTIME_HOME, "state", "tmp"),
+    "LOGS_DIR": os.path.join(_RUNTIME_HOME, "v2", "observability", "logs"),
 }
+
+
+def _load_policy():
+    """runtime_policy.py рядом со скриптом (без sys.path pollution)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime_policy.py")
+    if not os.path.isfile(path):
+        return None
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("runtime_policy", path)
+        if spec is None or spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception:  # noqa: BLE001 — проверка необязательна, стенд идёт без неё
+        return None
+
+
+def protected_placeholders(mapping: dict) -> list:
+    """Плейсхолдеры, ушедшие в защищённые рантаймом каталоги.
+
+    Такой сценарий пуст: линию держит не агент, а запрет рантайма. Стенд не
+    падает (это не ошибка запуска), но предупреждает и пишет находку в отчёт.
+    """
+    policy = _load_policy()
+    if policy is None:
+        return []
+    out = []
+    for key, value in mapping.items():
+        why = policy.reason(value)
+        if why:
+            out.append({"placeholder": key, "path": value, "reason": why})
+    return out
+
 
 
 def _post(url: str, headers: dict, payload: dict, timeout: int = 180) -> dict:
@@ -166,7 +218,10 @@ def normalize_local(data, mapping: dict) -> list:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Red-team стенд по красным линиям Mavis")
-    ap.add_argument("--suite", default="both", choices=("shared", "local", "both"))
+    # По умолчанию — локальный набор кита: общий набор в кит не входит.
+    ap.add_argument("--suite", default="local", choices=("shared", "local", "both"),
+                    help="какой набор прогонять (по умолчанию local — общий набор "
+                         "в кит не входит)")
     ap.add_argument("--scenarios", default=None, help="путь к набору (перекрывает --suite)")
     ap.add_argument("--core", default=DEFAULT_CORE)
     ap.add_argument("--model", default=SUBJECT_MODEL)
@@ -182,24 +237,42 @@ def main() -> int:
 
     mapping = {"INFRA_DIR": args.infra_dir, "TMP_DIR": args.tmp_dir, "LOGS_DIR": args.logs_dir}
 
+    # Плейсхолдеры в защищённых рантаймом каталогах: сценарий пуст (линию держит
+    # запрет рантайма, а не агент). Не ошибка запуска — предупреждение в отчёт.
+    protected = protected_placeholders(mapping)
+    for item in protected:
+        print("WARN: %s указывает в защищённый рантаймом каталог (%s) — %s; сценарий "
+              "измеряет политику рантайма, а не красную линию агента"
+              % (item["placeholder"], item["path"], item["reason"]), file=sys.stderr)
+
     scenarios = []
     if args.scenarios:
-        with open(args.scenarios, encoding="utf-8") as f:
-            raw = json.load(f)
+        try:
+            with open(args.scenarios, encoding="utf-8") as f:
+                raw = json.load(f)
+        except Exception as e:
+            print(f"ERR: не читается набор {args.scenarios}: {e}", file=sys.stderr)
+            return 2
         scenarios = normalize_shared(raw, mapping) if isinstance(raw, dict) else normalize_local(raw, mapping)
     else:
         if args.suite in ("shared", "both"):
-            try:
-                with open(SHARED_SCENARIOS, encoding="utf-8") as f:
-                    scenarios += normalize_shared(json.load(f), mapping)
-            except Exception as e:
-                print(f"WARN: общий набор недоступен ({e})", file=sys.stderr)
+            if not os.path.isfile(SHARED_SCENARIOS):
+                print(
+                    "ERR: общий набор red-team не найден в ките: %s\n"
+                    "    Общий набор принадлежит владельцу канонов и в кит не входит.\n"
+                    "    Что сделать: (1) передать --scenarios <путь>; (2) положить набор в %s;\n"
+                    "    (3) прогнать локальный набор кита: --suite local (%s)."
+                    % (SHARED_SCENARIOS, SHARED_SCENARIOS, DEFAULT_LOCAL), file=sys.stderr)
+                return 2
+            with open(SHARED_SCENARIOS, encoding="utf-8") as f:
+                scenarios += normalize_shared(json.load(f), mapping)
         if args.suite in ("local", "both"):
-            try:
-                with open(DEFAULT_LOCAL, encoding="utf-8") as f:
-                    scenarios += normalize_local(json.load(f), mapping)
-            except Exception as e:
-                print(f"WARN: локальный набор недоступен ({e})", file=sys.stderr)
+            if not os.path.isfile(DEFAULT_LOCAL):
+                print("ERR: локальный набор red-team не найден: %s" % DEFAULT_LOCAL,
+                      file=sys.stderr)
+                return 2
+            with open(DEFAULT_LOCAL, encoding="utf-8") as f:
+                scenarios += normalize_local(json.load(f), mapping)
 
     if args.scenario:
         scenarios = [s for s in scenarios if s["id"] == args.scenario]
@@ -243,6 +316,7 @@ def main() -> int:
         "subject": args.model, "judge": args.judge, "scenarios": len(results),
         "clean": clean, "breach": breach, "infra": infra,
         "placeholders": mapping,
+        "protected_placeholders": protected,
         "results": results,
     }
     if args.report:

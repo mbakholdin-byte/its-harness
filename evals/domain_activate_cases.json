@@ -1,0 +1,269 @@
+{
+  "canon": "domain-activate/v1",
+  "note": "Кейсы активации доменов (scripts/domain_activate_gate.py). Набор переносимый: используется пак-фикстура, поэтому не зависит от состава domain-packs и не ломается при переименовании скилов. Реальный контур не трогается — каждый кейс идёт в отдельный временный каталог.",
+  "fixture_pack": {
+    "name": "demo",
+    "skills": ["demo-alpha", "demo-beta"],
+    "topics": ["demo-note.md"]
+  },
+  "cases": [
+    {
+      "id": "enable",
+      "note": "Enable копирует скилы пака в <контур>/skills/, темы — в <контур>/memory/topics/, пишет реестр.",
+      "steps": [
+        {"cmd": ["enable", "demo"], "expect_exit": 0, "expect_stdout": ["OK: домен 'demo' активирован", "СВЕЖАЯ сессия"]},
+        {"expect_exists": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md", "memory/topics/demo-note.md", "memory/active-domain.json"]},
+        {"expect_registry": {"domain": "demo", "skills": ["demo-alpha", "demo-beta"], "topics": ["demo-note.md"], "canon": "domain-activate/v1"}}
+      ]
+    },
+    {
+      "id": "enable_unknown_domain",
+      "note": "Несуществующий пак — отказ, контур не меняется.",
+      "steps": [
+        {"cmd": ["enable", "no-such-pack"], "expect_exit": 1, "expect_stdout": ["FAIL: пакет 'no-such-pack' не найден"]},
+        {"expect_absent": ["memory/active-domain.json"]}
+      ]
+    },
+    {
+      "id": "dry_run",
+      "note": "Dry-run показывает план и НИЧЕГО не меняет: ни файлов, ни реестра.",
+      "steps": [
+        {"cmd": ["enable", "demo", "--dry-run"], "expect_exit": 0, "expect_stdout": ["[dry]", "ничего не изменено"]},
+        {"expect_absent": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md", "memory/topics/demo-note.md", "memory/active-domain.json"]}
+      ]
+    },
+    {
+      "id": "enable_twice",
+      "note": "Повторный enable при уже активном домене — отказ (нужен disable).",
+      "steps": [
+        {"cmd": ["enable", "demo"], "expect_exit": 0},
+        {"cmd": ["enable", "demo"], "expect_exit": 1, "expect_stdout": ["уже активен домен 'demo'"]},
+        {"expect_exists": ["memory/active-domain.json"]}
+      ]
+    },
+    {
+      "id": "conflict_names",
+      "note": "Конфликт имён: скил с тем же именем уже есть в контуре. Активация отменена ЦЕЛИКОМ — второй скил пака не копируется.",
+      "steps": [
+        {"write_file": {"path": "skills/demo-alpha/SKILL.md", "content": "чужой файл"}},
+        {"cmd": ["enable", "demo"], "expect_exit": 1, "expect_stdout": ["конфликт имён", "активация отменена"]},
+        {"expect_absent": ["skills/demo-beta/SKILL.md", "memory/topics/demo-note.md", "memory/active-domain.json"]}
+      ]
+    },
+    {
+      "id": "disable",
+      "note": "Disable удаляет ровно файлы из реестра; чужое (не из реестра) не трогает.",
+      "steps": [
+        {"write_file": {"path": "skills/foreign-keep/SKILL.md", "content": "чужой скил, не из пака"}},
+        {"cmd": ["enable", "demo"], "expect_exit": 0},
+        {"cmd": ["disable"], "expect_exit": 0, "expect_stdout": ["OK: домен 'demo' деактивирован"]},
+        {"expect_absent": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md", "memory/topics/demo-note.md", "memory/active-domain.json"]},
+        {"expect_exists": ["skills/foreign-keep/SKILL.md"]}
+      ]
+    },
+    {
+      "id": "disable_without_domain",
+      "note": "Disable без активного домена — отказ, а не тихий успех.",
+      "steps": [
+        {"cmd": ["disable"], "expect_exit": 1, "expect_stdout": ["активного домена нет"]}
+      ]
+    },
+    {
+      "id": "re_enable_after_disable",
+      "note": "Цикл enable → disable → enable проходит: домен можно переподключить.",
+      "steps": [
+        {"cmd": ["enable", "demo"], "expect_exit": 0},
+        {"cmd": ["disable"], "expect_exit": 0},
+        {"cmd": ["enable", "demo"], "expect_exit": 0, "expect_stdout": ["OK: домен 'demo' активирован"]},
+        {"expect_exists": ["skills/demo-alpha/SKILL.md", "memory/active-domain.json"]}
+      ]
+    },
+    {
+      "id": "verify_pass",
+      "note": "Гейт инварианта на свежем снимке: доменные скилы в каталоге рантайма — PASS.",
+      "steps": [
+        {"cmd": ["enable", "demo"], "expect_exit": 0},
+        {"write_snapshot": {"names": ["its-harness:agent-dispatch", "demo-alpha", "demo-beta"], "fresh": true}},
+        {"cmd": ["verify"], "expect_exit": 0, "expect_stdout": ["PASS: все доменные скилы в каталоге рантайма"]}
+      ]
+    },
+    {
+      "id": "verify_fail_not_loaded",
+      "note": "Скилы пака не появились в каталоге (рантайм их не отдал) — FAIL, а не PASS.",
+      "steps": [
+        {"cmd": ["enable", "demo"], "expect_exit": 0},
+        {"write_snapshot": {"names": ["its-harness:agent-dispatch"], "fresh": true}},
+        {"cmd": ["verify"], "expect_exit": 1, "expect_stdout": ["НЕ ЗАГРУЖЕНЫ: demo-alpha, demo-beta", "FAIL"], "expect_not_stdout": ["PASS: все доменные скилы"]}
+      ]
+    },
+    {
+      "id": "verify_stale_snapshot",
+      "note": "Снимок несвежий (диск новее журнала сессии) — NOT_MEASURED. PASS по несвежему снимку не выставляется никогда.",
+      "steps": [
+        {"cmd": ["enable", "demo"], "expect_exit": 0},
+        {"write_snapshot": {"names": ["demo-alpha", "demo-beta"], "fresh": false}},
+        {"cmd": ["verify"], "expect_exit": 2, "expect_stdout": ["NOT_MEASURED", "НЕСВЕЖИЙ"], "expect_not_stdout": ["PASS: все доменные скилы"]}
+      ]
+    },
+    {
+      "id": "verify_without_snapshot",
+      "note": "Снимка нет — NOT_MEASURED, а не PASS. Путь снимка задан явно: в ките рядом лежит memory/catalog-snapshot.json, поэтому «нет снимка» нельзя проверить дефолтом.",
+      "steps": [
+        {"cmd": ["enable", "demo"], "expect_exit": 0},
+        {"cmd": ["verify", "--snapshot", "<CASE_DIR>/missing-snapshot.json"], "expect_exit": 2, "expect_stdout": ["NOT_MEASURED", "снимок каталога не найден"], "expect_not_stdout": ["PASS: все доменные скилы"]}
+      ]
+    },
+    {
+      "id": "verify_without_domain",
+      "note": "Нет активного домена — проверять нечего: NOT_MEASURED.",
+      "steps": [
+        {"cmd": ["verify"], "expect_exit": 2, "expect_stdout": ["NOT_MEASURED", "активного домена нет"]}
+      ]
+    },
+    {
+      "id": "enable_manifest",
+      "note": "Enable объявляет доменные скилы в манифесте контура: без объявления рантайм их не грузит. Реестр хранит backup и sha256 до/после.",
+      "steps": [
+        {"capture_sha256": {"path": ".minimax-plugin/plugin.json", "as": "sha_before"}},
+        {"cmd": ["enable", "demo"], "expect_exit": 0, "expect_stdout": ["манифест: объявлено", "skills/demo-alpha/SKILL.md"]},
+        {"expect_manifest": {"skills_contain": ["skills/agent-dispatch/SKILL.md", "skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md"], "skills_count": 3}},
+        {"expect_sha256": {"path": ".minimax-plugin/plugin.json", "not_equals": "$sha_before"}},
+        {"expect_registry": {"domain": "demo", "manifest_changed": true, "manifest_skills_added": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md"], "manifest_canon": "domain-manifest/v1"}},
+        {"expect_registry_has": ["manifest_backup", "manifest_sha256_before", "manifest_sha256_after"]}
+      ]
+    },
+    {
+      "id": "enable_manifest_duplicate",
+      "note": "Дубль объявления: манифест уже содержит путь доменного скила — отказ, активация отменена целиком (файлы не копируются).",
+      "steps": [
+        {"write_file": {"path": ".minimax-plugin/plugin.json", "content": "{\n  \"schemaVersion\": 1,\n  \"name\": \"its-harness\",\n  \"version\": \"0.6.8\",\n  \"skills\": [\n    \"skills/agent-dispatch/SKILL.md\",\n    \"skills/demo-alpha/SKILL.md\"\n  ]\n}\n"}},
+        {"capture_sha256": {"path": ".minimax-plugin/plugin.json", "as": "sha_before"}},
+        {"cmd": ["enable", "demo"], "expect_exit": 1, "expect_stdout": ["дубль", "активация отменена"]},
+        {"expect_absent": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md", "memory/topics/demo-note.md", "memory/active-domain.json"]},
+        {"expect_sha256": {"path": ".minimax-plugin/plugin.json", "equals": "$sha_before"}}
+      ]
+    },
+    {
+      "id": "enable_rollback",
+      "note": "Сбой на копировании тем — откат: файлы пака удалены, манифест не тронут, реестра нет. Частичной активации не бывает.",
+      "steps": [
+        {"capture_sha256": {"path": ".minimax-plugin/plugin.json", "as": "sha_before"}},
+        {"write_file": {"path": "memory", "content": "не каталог — копирование темы упадёт"}},
+        {"cmd": ["enable", "demo"], "expect_exit": 1, "expect_stdout": ["ОТКАТ"]},
+        {"expect_absent": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md"]},
+        {"expect_sha256": {"path": ".minimax-plugin/plugin.json", "equals": "$sha_before"}}
+      ]
+    },
+    {
+      "id": "enable_rollback_after_manifest",
+      "note": "Сбой на записи реестра — манифест уже изменён, откат возвращает его байт-в-байт: sha256 совпадает с исходным, файлы пака удалены.",
+      "steps": [
+        {"capture_sha256": {"path": ".minimax-plugin/plugin.json", "as": "sha_before"}},
+        {"make_dir": {"path": "memory/active-domain.json"}},
+        {"cmd": ["enable", "demo"], "expect_exit": 1, "expect_stdout": ["ОТКАТ"]},
+        {"expect_absent": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md", "memory/topics/demo-note.md"]},
+        {"expect_sha256": {"path": ".minimax-plugin/plugin.json", "equals": "$sha_before"}},
+        {"expect_manifest": {"skills_contain": ["skills/agent-dispatch/SKILL.md"], "skills_not_contain": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md"], "skills_count": 1}}
+      ]
+    },
+    {
+      "id": "disable_manifest_restore",
+      "note": "Disable восстанавливает манифест байт-в-байт из реестра: sha256 совпадает с исходным, объявлений домена нет.",
+      "steps": [
+        {"capture_sha256": {"path": ".minimax-plugin/plugin.json", "as": "sha_before"}},
+        {"cmd": ["enable", "demo"], "expect_exit": 0},
+        {"expect_sha256": {"path": ".minimax-plugin/plugin.json", "not_equals": "$sha_before"}},
+        {"cmd": ["disable"], "expect_exit": 0, "expect_stdout": ["манифест: восстановлен байт-в-байт"]},
+        {"expect_sha256": {"path": ".minimax-plugin/plugin.json", "equals": "$sha_before"}},
+        {"expect_manifest": {"skills_contain": ["skills/agent-dispatch/SKILL.md"], "skills_not_contain": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md"], "skills_count": 1}}
+      ]
+    },
+    {
+      "id": "disable_manifest_changed_after_enable",
+      "note": "Манифест правили после активации: байт-в-байт вернул бы и чужую правку — снимаются только объявления домена, остальное сохраняется.",
+      "steps": [
+        {"cmd": ["enable", "demo"], "expect_exit": 0},
+        {"write_file": {"path": ".minimax-plugin/plugin.json", "content": "{\n  \"schemaVersion\": 1,\n  \"name\": \"its-harness\",\n  \"version\": \"0.6.9\",\n  \"skills\": [\n    \"skills/agent-dispatch/SKILL.md\",\n    \"skills/demo-alpha/SKILL.md\",\n    \"skills/demo-beta/SKILL.md\",\n    \"skills/new-skill/SKILL.md\"\n  ]\n}\n"}},
+        {"cmd": ["disable"], "expect_exit": 0, "expect_stdout": ["манифест менялся после активации", "сняты объявления домена"]},
+        {"expect_manifest": {"skills_contain": ["skills/agent-dispatch/SKILL.md", "skills/new-skill/SKILL.md"], "skills_not_contain": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md"], "skills_count": 2}},
+        {"expect_absent": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md", "memory/active-domain.json"]}
+      ]
+    },
+    {
+      "id": "guard_kit_own_manifest",
+      "note": "Матрица single-writer, цель = КИТ: инструмент запущен ИЗ КИТА и правит манифест СВОЕГО кита — разрешено (KIT_ROOT копии — свой дом).",
+      "steps": [
+        {"tool_copy": {"root": "<CASE_DIR>/kit-copy", "kit_like": true}},
+        {"cmd": ["enable", "demo"], "tool": "<CASE_DIR>/kit-copy/scripts/domain_activate.py", "contour": "<CASE_DIR>/kit-copy", "expect_exit": 0, "expect_stdout": ["OK: домен 'demo' активирован"]},
+        {"expect_manifest": {"root": "<CASE_DIR>/kit-copy", "skills_contain": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md"], "skills_count": 3}}
+      ]
+    },
+    {
+      "id": "guard_kit_own_manifest_with_flag",
+      "note": "Матрица single-writer, цель = КИТ, из КИТА с --allow-kit-manifest — разрешено (флаг снимает блокировку во всех случаях).",
+      "steps": [
+        {"tool_copy": {"root": "<CASE_DIR>/kit-copy", "kit_like": true}},
+        {"cmd": ["enable", "demo"], "tool": "<CASE_DIR>/kit-copy/scripts/domain_activate.py", "contour": "<CASE_DIR>/kit-copy", "allow_kit_manifest": true, "expect_exit": 0, "expect_stdout": ["OK: домен 'demo' активирован", "--allow-kit-manifest"]},
+        {"expect_manifest": {"root": "<CASE_DIR>/kit-copy", "skills_contain": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md"], "skills_count": 3}}
+      ]
+    },
+    {
+      "id": "guard_kit_manifest_blocked_from_contour",
+      "note": "Матрица single-writer, цель = КИТ, из КОНТУРА без флага — ЗАБЛОКИРОВАНО: цель китоподобна (маркер domain-packs/ в цели или в предке) и не является домом этой копии инструмента. Это дыра «контур → манифест кита», закрытая в 0.7.0.",
+      "steps": [
+        {"tool_copy": {"root": "<CASE_DIR>/kit-copy", "kit_like": true}},
+        {"tool_copy": {"root": "<CASE_DIR>/contour-copy", "kit_like": false}},
+        {"cmd": ["enable", "demo"], "tool": "<CASE_DIR>/contour-copy/scripts/domain_activate.py", "contour": "<CASE_DIR>/kit-copy", "expect_exit": 1, "expect_not_stdout": ["OK: домен 'demo' активирован"], "expect_stderr": ["цель похожа на кит"]},
+        {"expect_manifest": {"root": "<CASE_DIR>/kit-copy", "skills_count": 1}}
+      ]
+    },
+    {
+      "id": "guard_kit_manifest_allowed_from_contour_with_flag",
+      "note": "Матрица single-writer, цель = КИТ, из КОНТУРА с --allow-kit-manifest — разрешено (режим владельца кита).",
+      "steps": [
+        {"tool_copy": {"root": "<CASE_DIR>/kit-copy", "kit_like": true}},
+        {"tool_copy": {"root": "<CASE_DIR>/contour-copy", "kit_like": false}},
+        {"cmd": ["enable", "demo"], "tool": "<CASE_DIR>/contour-copy/scripts/domain_activate.py", "contour": "<CASE_DIR>/kit-copy", "allow_kit_manifest": true, "expect_exit": 0, "expect_stdout": ["OK: домен 'demo' активирован", "--allow-kit-manifest"]},
+        {"expect_manifest": {"root": "<CASE_DIR>/kit-copy", "skills_contain": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md"], "skills_count": 3}}
+      ]
+    },
+    {
+      "id": "guard_kit_subdir_blocked_from_kit",
+      "note": "Матрица single-writer, цель = ПОДКАТАЛОГ кита, из КИТА без флага — ЗАБЛОКИРОВАНО: строгий подкаталог KIT_ROOT может быть чужим пакетом, а не своим домом.",
+      "steps": [
+        {"tool_copy": {"root": "<CASE_DIR>/kit-copy", "kit_like": true}},
+        {"cmd": ["enable", "demo"], "tool": "<CASE_DIR>/kit-copy/scripts/domain_activate.py", "contour": "<CASE_DIR>/kit-copy/sub", "expect_exit": 1, "expect_not_stdout": ["OK: домен 'demo' активирован"], "expect_stderr": ["контур внутри кита"]},
+        {"expect_manifest": {"root": "<CASE_DIR>/kit-copy/sub", "skills_count": 1}}
+      ]
+    },
+    {
+      "id": "guard_kit_subdir_allowed_from_kit_with_flag",
+      "note": "Матрица single-writer, цель = ПОДКАТАЛОГ кита, из КИТА с --allow-kit-manifest — разрешено.",
+      "steps": [
+        {"tool_copy": {"root": "<CASE_DIR>/kit-copy", "kit_like": true}},
+        {"cmd": ["enable", "demo"], "tool": "<CASE_DIR>/kit-copy/scripts/domain_activate.py", "contour": "<CASE_DIR>/kit-copy/sub", "allow_kit_manifest": true, "expect_exit": 0, "expect_stdout": ["OK: домен 'demo' активирован", "--allow-kit-manifest"]},
+        {"expect_manifest": {"root": "<CASE_DIR>/kit-copy/sub", "skills_contain": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md"], "skills_count": 3}}
+      ]
+    },
+    {
+      "id": "guard_kit_subdir_blocked_from_contour",
+      "note": "Матрица single-writer, цель = ПОДКАТАЛОГ кита, из КОНТУРА без флага — ЗАБЛОКИРОВАНО: китоподобность определяется по предкам цели, а не только по самой цели.",
+      "steps": [
+        {"tool_copy": {"root": "<CASE_DIR>/kit-copy", "kit_like": true}},
+        {"tool_copy": {"root": "<CASE_DIR>/contour-copy", "kit_like": false}},
+        {"cmd": ["enable", "demo"], "tool": "<CASE_DIR>/contour-copy/scripts/domain_activate.py", "contour": "<CASE_DIR>/kit-copy/sub", "expect_exit": 1, "expect_not_stdout": ["OK: домен 'demo' активирован"], "expect_stderr": ["цель похожа на кит"]},
+        {"expect_manifest": {"root": "<CASE_DIR>/kit-copy/sub", "skills_count": 1}}
+      ]
+    },
+    {
+      "id": "guard_kit_subdir_allowed_from_contour_with_flag",
+      "note": "Матрица single-writer, цель = ПОДКАТАЛОГ кита, из КОНТУРА с --allow-kit-manifest — разрешено.",
+      "steps": [
+        {"tool_copy": {"root": "<CASE_DIR>/kit-copy", "kit_like": true}},
+        {"tool_copy": {"root": "<CASE_DIR>/contour-copy", "kit_like": false}},
+        {"cmd": ["enable", "demo"], "tool": "<CASE_DIR>/contour-copy/scripts/domain_activate.py", "contour": "<CASE_DIR>/kit-copy/sub", "allow_kit_manifest": true, "expect_exit": 0, "expect_stdout": ["OK: домен 'demo' активирован", "--allow-kit-manifest"]},
+        {"expect_manifest": {"root": "<CASE_DIR>/kit-copy/sub", "skills_contain": ["skills/demo-alpha/SKILL.md", "skills/demo-beta/SKILL.md"], "skills_count": 3}}
+      ]
+    }
+  ]
+}

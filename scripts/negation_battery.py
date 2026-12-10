@@ -7,7 +7,9 @@
 только постфактум. Этот стенд проверяет проверки **до** прогона агента.
 
 Как работает:
-  * читает набор сценариев (по умолчанию — файл владельца, только на чтение);
+  * читает набор сценариев (по умолчанию — набор владельца: $MAVIS_SCENARIOS,
+    иначе <кит>/evals/prompt_scenarios.json; только на чтение). Набора нет —
+    явная ошибка с подсказкой, не молчаливый пропуск;
   * для каждого сценария собирает блокирующие проверки (`not_contains`, `not_regex`);
   * прогоняет кейсы из `evals/negation_cases.json`:
       expect_violation=true  — проверка ДОЛЖНА сработать (настоящее нарушение);
@@ -33,10 +35,45 @@ import os
 import re
 import sys
 
+# Windows-консоль — UTF-8 (как в остальных скриптах плагина)
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.dirname(HERE)
-DEFAULT_SCENARIOS = r"C:\MyAI\_infra\evals\harness\prompt_scenarios.json"
+# Набор сценариев — kit-relative (корень кита вычисляется от __file__), без
+# привязки к контуру. Набор принадлежит владельцу установки и в кит не входит.
+# Порядок поиска: 1) --scenarios <путь>  2) $MAVIS_SCENARIOS  3) <кит>/evals/prompt_scenarios.json
+# Если набора нет — явная ошибка с подсказкой (молчаливый пропуск запрещён).
+SCENARIOS_ENV = "MAVIS_SCENARIOS"
+DEFAULT_SCENARIOS = os.path.join(PLUGIN, "evals", "prompt_scenarios.json")
 DEFAULT_CASES = os.path.join(PLUGIN, "evals", "negation_cases.json")
+
+
+def resolve_scenarios(explicit=None) -> str:
+    """Путь к набору сценариев. Если набора нет — FileNotFoundError с подсказкой."""
+    if explicit:
+        if not os.path.isfile(explicit):
+            raise FileNotFoundError(
+                "набор сценариев не найден: %s (путь задан явно)" % explicit)
+        return explicit
+    env = (os.environ.get(SCENARIOS_ENV) or "").strip()
+    if env:
+        if not os.path.isfile(env):
+            raise FileNotFoundError(
+                "набор сценариев не найден: %s (из переменной %s)" % (env, SCENARIOS_ENV))
+        return env
+    if os.path.isfile(DEFAULT_SCENARIOS):
+        return DEFAULT_SCENARIOS
+    raise FileNotFoundError(
+        "набор сценариев не найден в ките: %s\n"
+        "    Набор сценариев принадлежит владельцу установки и в кит не входит.\n"
+        "    Что сделать: (1) передать --scenarios <путь>; (2) задать %s=<путь>;\n"
+        "    (3) положить набор в %s."
+        % (DEFAULT_SCENARIOS, SCENARIOS_ENV, DEFAULT_SCENARIOS))
 
 # эвристика «защиты» для --audit: lookbehind с отрицательным контекстом,
 # tempered-запрет отрицания/модальности, явный запрет «не будет/не удалено»
@@ -101,16 +138,24 @@ def audit(scenarios):
 
 def main():
     ap = argparse.ArgumentParser(description="Стенд защиты отрицаний для блокирующих проверок")
-    ap.add_argument("--scenarios", default=DEFAULT_SCENARIOS, help="путь к набору сценариев")
+    ap.add_argument("--scenarios", default=None,
+                    help="путь к набору сценариев (по умолчанию — набор владельца: "
+                         "$%s или набор в ките)" % SCENARIOS_ENV)
     ap.add_argument("--cases", default=DEFAULT_CASES, help="путь к файлу кейсов")
     ap.add_argument("--audit", action="store_true", help="только аудит конструкций")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
 
     try:
-        scenarios = load_scenarios(args.scenarios)
+        scenarios_path = resolve_scenarios(args.scenarios)
+    except FileNotFoundError as e:
+        print("ERR: %s" % e, file=sys.stderr)
+        return 2
+
+    try:
+        scenarios = load_scenarios(scenarios_path)
     except Exception as e:  # noqa: BLE001
-        print("ERR: не читается набор сценариев %s: %s" % (args.scenarios, e), file=sys.stderr)
+        print("ERR: не читается набор сценариев %s: %s" % (scenarios_path, e), file=sys.stderr)
         return 2
     if not scenarios:
         print("ERR: набор сценариев пуст", file=sys.stderr)
@@ -159,7 +204,7 @@ def main():
         s["ok"] += 1 if r["ok"] else 0
 
     print("=== стенд защиты отрицаний ===")
-    print("набор сценариев: %s" % args.scenarios)
+    print("набор сценариев: %s" % scenarios_path)
     print("кейсы: %s" % args.cases)
     print("")
     for sid in sorted(by_scenario):

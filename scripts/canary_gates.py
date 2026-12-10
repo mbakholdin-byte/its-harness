@@ -21,6 +21,13 @@ import subprocess
 import sys
 import tempfile
 
+# Windows-консоль — UTF-8 (как в остальных скриптах плагина)
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(PLUGIN_ROOT, "scripts")
 
@@ -172,6 +179,37 @@ def build_cases(tmp, root):
                 fh.write("{ это не json ")
             cases.append(("harness-broken-manifest", "check_mavis_harness",
                           [cmh, "--root", broken_manifest, "--json"], broken_manifest, 1))
+
+        # (в) скил домена на диске, не объявленный в манифесте:
+        #      с реестром активного домена -> manifest_integrity НЕ роняет
+        #      (дефект = «не объявлен И не принадлежит активному домену»);
+        #      без реестра -> роняет (фикстура-контроль).
+        def _domain_skill_fixture(dest, with_registry):
+            shutil.copytree(root, dest, ignore=shutil.ignore_patterns("__pycache__", ".git"))
+            dskill = os.path.join(dest, "skills", "dom-skill")
+            os.makedirs(dskill, exist_ok=True)
+            with open(os.path.join(dskill, "SKILL.md"), "w", encoding="utf-8") as fh:
+                fh.write("---\nname: dom-skill\n"
+                         "description: доменный навык активного домена (фикстура)\n"
+                         "metadata:\n  triggers: \"доменный триггер\"\n"
+                         "contract:\n  produce: [doc]\n  consume: [input]\n"
+                         "depends_on: []\n---\n\n# Dom-Skill\n")
+            if with_registry:
+                memdir = os.path.join(dest, "memory")
+                os.makedirs(memdir, exist_ok=True)
+                with open(os.path.join(memdir, "active-domain.json"), "w", encoding="utf-8") as fh:
+                    json.dump({"domain": "demo", "skills": ["dom-skill"],
+                               "canon": "domain-activate/v1"}, fh, ensure_ascii=False)
+
+        domain_ok = os.path.join(tmp, "plugin-active-domain")
+        _domain_skill_fixture(domain_ok, True)
+        cases.append(("harness-active-domain-skill", "check_mavis_harness",
+                      [cmh, "--root", domain_ok, "--json"], domain_ok, 0))
+
+        domain_orphan = os.path.join(tmp, "plugin-orphan-domain-skill")
+        _domain_skill_fixture(domain_orphan, False)
+        cases.append(("harness-orphan-domain-skill", "check_mavis_harness",
+                      [cmh, "--root", domain_orphan, "--json"], domain_orphan, 1))
     return cases
 
 

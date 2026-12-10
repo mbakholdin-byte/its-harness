@@ -1,0 +1,301 @@
+{
+  "canon": "skill-catalog-snapshot/v1",
+  "note": "Кейсы гейта каталога загрузки (scripts/catalog_gate.py --with-cases). Набор переносимый: имена навыков не зашиты — маркеры <ALL>, <ALL_EXCEPT_FIRST>, <ALL_STALE_FIRST> и <FIRST> раскрываются по манифесту плагина, поэтому переименование навыка не ломает кейсы.",
+  "cases": [
+    {
+      "id": "all_on_place",
+      "note": "Все навыки объявлены в манифесте и загружены рантаймом, тела совпадают с диском.",
+      "snapshot": {
+        "canon": "skill-catalog-snapshot/v1",
+        "contour": "case",
+        "captured_at": "2026-11-29T00:00:00+00:00",
+        "loader_probe": {
+          "method": "case",
+          "count": 0,
+          "names": [
+            "<ALL>"
+          ],
+          "bodies": {
+            "<ALL>": {
+              "description": "<DISK>"
+            }
+          },
+          "error": null
+        },
+        "diff": {
+          "declared_not_loaded": [],
+          "loaded_not_declared": [],
+          "stale": []
+        },
+        "canon_violations": [],
+        "verdict": "PASS"
+      },
+      "expect": "PASS",
+      "expect_diff": {
+        "declared_not_loaded": [],
+        "loaded_not_declared": [],
+        "stale": []
+      }
+    },
+    {
+      "id": "one_missing",
+      "note": "Выпал один навык: объявлен в манифесте, но рантайм его не отдал. FAIL.",
+      "snapshot": {
+        "canon": "skill-catalog-snapshot/v1",
+        "contour": "case",
+        "captured_at": "2026-11-29T00:00:00+00:00",
+        "loader_probe": {
+          "method": "case",
+          "count": 0,
+          "names": [
+            "<ALL_EXCEPT_FIRST>"
+          ],
+          "bodies": {
+            "<ALL>": {
+              "description": "<DISK>"
+            }
+          },
+          "error": null
+        },
+        "diff": {
+          "declared_not_loaded": [],
+          "loaded_not_declared": [],
+          "stale": []
+        },
+        "canon_violations": [],
+        "verdict": "PASS"
+      },
+      "expect": "FAIL",
+      "expect_diff": {
+        "declared_not_loaded": [
+          "<FIRST>"
+        ],
+        "stale": []
+      }
+    },
+    {
+      "id": "extra_loaded",
+      "note": "В каталоге есть чужой навык сверх манифеста. По канону v1.1 loaded_not_declared НЕ роняет вердикт (в рантайме всегда грузятся чужие пакеты) — расхождение информационное.",
+      "snapshot": {
+        "canon": "skill-catalog-snapshot/v1",
+        "contour": "case",
+        "captured_at": "2026-11-29T00:00:00+00:00",
+        "loader_probe": {
+          "method": "case",
+          "count": 0,
+          "names": [
+            "<ALL>",
+            "other-package:extra-skill"
+          ],
+          "bodies": {
+            "<ALL>": {
+              "description": "<DISK>"
+            }
+          },
+          "error": null
+        },
+        "diff": {
+          "declared_not_loaded": [],
+          "loaded_not_declared": [],
+          "stale": []
+        },
+        "canon_violations": [],
+        "verdict": "PASS"
+      },
+      "expect": "PASS",
+      "expect_diff": {
+        "declared_not_loaded": [],
+        "loaded_not_declared": [
+          "other-package:extra-skill"
+        ],
+        "stale": []
+      }
+    },
+    {
+      "id": "stale_body",
+      "note": "Навык загружен, но отданное рантаймом тело не совпадает с диском (реестр рантайма отстаёт от правки). FAIL.",
+      "snapshot": {
+        "canon": "skill-catalog-snapshot/v1",
+        "contour": "case",
+        "captured_at": "2026-11-29T00:00:00+00:00",
+        "loader_probe": {
+          "method": "case",
+          "count": 0,
+          "names": [
+            "<ALL>"
+          ],
+          "bodies": {
+            "<ALL_STALE_FIRST>": {
+              "description": "<DISK>"
+            }
+          },
+          "error": null
+        },
+        "diff": {
+          "declared_not_loaded": [],
+          "loaded_not_declared": [],
+          "stale": []
+        },
+        "canon_violations": [],
+        "verdict": "PASS"
+      },
+      "expect": "FAIL",
+      "expect_diff": {
+        "declared_not_loaded": [],
+        "stale": [
+          "<FIRST>"
+        ]
+      }
+    },
+    {
+      "id": "empty_catalog",
+      "note": "Измеренный пустой каталог. Это НЕ «нулевой разрыв»: все объявленные навыки не загружены. FAIL.",
+      "snapshot": {
+        "canon": "skill-catalog-snapshot/v1",
+        "contour": "case",
+        "captured_at": "2026-11-29T00:00:00+00:00",
+        "loader_probe": {
+          "method": "case",
+          "count": 0,
+          "names": [],
+          "bodies": {},
+          "error": null
+        },
+        "diff": {
+          "declared_not_loaded": [],
+          "loaded_not_declared": [],
+          "stale": []
+        },
+        "canon_violations": [],
+        "verdict": "PASS"
+      },
+      "expect": "FAIL",
+      "expect_diff": {
+        "declared_not_loaded": [
+          "<ALL>"
+        ],
+        "stale": []
+      }
+    },
+    {
+      "id": "not_measured_template",
+      "note": "Шаблон: замер ещё не проводился. PASS по шаблону не выставляется никогда — состояние NOT_MEASURED, гейт не падает.",
+      "snapshot": {
+        "canon": "skill-catalog-snapshot/v1",
+        "contour": "case",
+        "captured_at": null,
+        "loader_probe": {
+          "method": null,
+          "count": 0,
+          "names": [],
+          "bodies": {},
+          "error": null
+        },
+        "diff": {
+          "declared_not_loaded": [],
+          "loaded_not_declared": [],
+          "stale": []
+        },
+        "canon_violations": [],
+        "verdict": null
+      },
+      "expect": "NOT_MEASURED"
+    },
+    {
+      "id": "host_skill",
+      "note": "Канон v1.2: объявленный и загруженный навык без файла в каталоге плагина — поставляется хостом (случай Mavis: self-correction, unstuck, alex-review-loop, deep-research, verifier-pass в контуре MiniMax). НЕ stale, вердикт не роняет.",
+      "extra_declared": [
+        "host-skill"
+      ],
+      "snapshot": {
+        "canon": "skill-catalog-snapshot/v1",
+        "contour": "case",
+        "captured_at": "2026-12-02T00:00:00+00:00",
+        "loader_probe": {
+          "method": "case",
+          "count": 0,
+          "names": [
+            "<ALL>"
+          ],
+          "bodies": {
+            "<ALL>": {
+              "description": "<DISK>"
+            }
+          },
+          "error": null
+        }
+      },
+      "expect": "PASS",
+      "expect_diff": {
+        "declared_not_loaded": [],
+        "loaded_not_declared": [],
+        "stale": [],
+        "host": [
+          "host-skill"
+        ]
+      }
+    },
+    {
+      "id": "no_body_runtime",
+      "note": "Канон v1.3: файл на диске есть, навык загружен, но рантайм не отдал описание (деградированный листинг, случай Mavis 02.12). НЕ stale — информационное поле no_body, вердикт не роняет.",
+      "snapshot": {
+        "canon": "skill-catalog-snapshot/v1",
+        "contour": "case",
+        "captured_at": "2026-12-02T00:00:00+00:00",
+        "loader_probe": {
+          "method": "case",
+          "count": 0,
+          "names": [
+            "<ALL>"
+          ],
+          "bodies": {
+            "<ALL_NO_BODY_FIRST>": null
+          },
+          "error": null
+        }
+      },
+      "expect": "PASS",
+      "expect_diff": {
+        "declared_not_loaded": [],
+        "stale": [],
+        "no_body": [
+          "<FIRST>"
+        ]
+      }
+    },
+    {
+      "id": "name_collision_warn",
+      "note": "Канон v1.3: имя присутствует и как хостовое (без префикса), и как пакетное — неоднозначный источник, WARN-поле name_collisions, вердикт не роняет.",
+      "snapshot": {
+        "canon": "skill-catalog-snapshot/v1",
+        "contour": "case",
+        "captured_at": "2026-12-02T00:00:00+00:00",
+        "loader_probe": {
+          "method": "case",
+          "count": 0,
+          "names": [
+            "<ALL>",
+            "<FIRST>"
+          ],
+          "bodies": {
+            "<ALL>": {
+              "description": "<DISK>"
+            }
+          },
+          "error": null
+        }
+      },
+      "expect": "PASS",
+      "expect_diff": {
+        "declared_not_loaded": [],
+        "stale": [],
+        "name_collisions": [
+          "<FIRST>"
+        ],
+        "loaded_not_declared": [
+          "<FIRST>"
+        ]
+      }
+    }
+  ]
+}
