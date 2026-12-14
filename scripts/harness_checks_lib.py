@@ -7,7 +7,7 @@ check-hermes-harness.py (Hermes) вынесены в общую библиоте
 ревью и commit — Alex (2026-09-12).
 
 Использование:
-    sys.path.insert(0, r"C:\MyAI\_infra\bin")  # или скрипт лежит в bin/
+    sys.path.insert(0, r"C:\proj\_infra\bin")  # или скрипт лежит в bin/
     import harness_checks_lib as hcl
     status, name, detail = hcl.size_gate(path, "name", warn_at=150, fail_at=200)
 
@@ -189,7 +189,7 @@ def secrets_audit(paths, name: str, redact_script: Path | str | None = None,
 # ---------------------------------------------------------------------------
 # 4b. check_links — живость http(s)-ссылок в md/yaml (2026-11-11, hermes-002 §3.3a)
 # ---------------------------------------------------------------------------
-LINK_CACHE_DEFAULT = Path(os.environ.get("MAVIS_STATE_DIR", r"C:\MyAI\_infra\state")) / "link-check-cache.json"
+LINK_CACHE_DEFAULT = Path(os.environ.get("MAVIS_STATE_DIR", str(Path.home() / ".minimax" / "state"))) / "link-check-cache.json"
 LINK_CACHE_TTL_SEC = 24 * 3600
 
 

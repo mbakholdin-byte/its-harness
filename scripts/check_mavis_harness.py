@@ -6,7 +6,7 @@ docs, scripts, вердикт-файлы) и конфиг рантайма Mavis
 меняет — только читает (кроме кэша внешних ссылок в MAVIS_STATE_DIR).
 
 Канон: скрипт владеет проверками плагина; общие инварианты берутся из
-scripts/harness_checks_lib.py (read-only копия из MyAI, версия 0.1.2).
+scripts/harness_checks_lib.py (read-only копия из контура-источника, версия 0.1.2).
 
 Использование:
     python check_mavis_harness.py                 # текстовый отчёт

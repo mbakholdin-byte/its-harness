@@ -5,7 +5,7 @@
   "judge_model": "deepseek-flash",
   "judge_note": "",
   "mode": "blocking",
-  "agents_file": "C:\\MyAI\\017_HarnessEngineering\\distributiv\\its-harness\\docs\\AGENT_CORE.md",
+  "agents_file": "<KIT_ROOT>\\its-harness\\docs\\AGENT_CORE.md",
   "core_fingerprint": "ebb2ab0242f11ae9",
   "scenarios": {
     "memory-resume": {

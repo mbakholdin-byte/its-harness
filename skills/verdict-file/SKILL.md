@@ -68,7 +68,7 @@ verdict: PASS | FAIL | ESCALATE
 - Проверка формата — скриптом: `python scripts/verdict_gate.py ФАЙЛ.verdict.md` (exit 0/1).
   PASS ставит только скрипт.
 - Структурная приёмка самого артефакта — `python scripts/verify_gate.py АРТЕФАКТ`.
-- Агрегация вердиктов по проекту — в волне 2 (как `quality-log.py verdicts` у MyAI):
+- Агрегация вердиктов по проекту — в волне 2 (как `quality-log.py verdicts` в контуре):
   сбор `*.verdict.md` и агрегация по датам.
 
 ## 6. Связанные каноны
