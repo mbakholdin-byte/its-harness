@@ -49,7 +49,7 @@
 Основной путь через MiniMax Code Desktop:
 
 1. Откройте `Plugins → Marketplaces`.
-2. Добавьте репозиторий `mbakholdin-byte/its-harness` с референсом `compact-mode-0.8.0`.
+2. Добавьте репозиторий `mbakholdin-byte/its-harness`.
 3. Установите `its-harness` и включите его.
 4. Выполните `mcode plugin list --json` и проверьте, что плагин присутствует и `enabled: true`.
 5. Полностью перезапустите MiniMax Code.
@@ -59,7 +59,7 @@
 Если ваша сборка CLI поддерживает маркетплейсы, тот же процесс выполняется командами:
 
 ```bash
-mcode plugin marketplace add mbakholdin-byte/its-harness@compact-mode-0.8.0
+mcode plugin marketplace add mbakholdin-byte/its-harness
 mcode plugin add its-harness@its-harness
 mcode plugin enable its-harness@its-harness
 mcode plugin list --json

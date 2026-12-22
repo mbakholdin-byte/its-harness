@@ -40,7 +40,7 @@
 
 ### GitHub
 
-В MiniMax Code Desktop откройте `Plugins → Marketplaces`, добавьте `mbakholdin-byte/its-harness` с референсом `compact-mode-0.8.0`, установите и включите `its-harness`, затем перезапустите клиент. Каталог маркетплейса — `.agents/plugins/marketplace.json`.
+В MiniMax Code Desktop откройте `Plugins → Marketplaces`, добавьте `mbakholdin-byte/its-harness`, установите и включите `its-harness`, затем перезапустите клиент. Каталог маркетплейса — `.agents/plugins/marketplace.json`.
 
 ### Локальный плагин
 
