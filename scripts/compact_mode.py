@@ -304,6 +304,21 @@ def handle(payload: dict, config: dict) -> dict:
     if event != "PreToolUse":
         return {}
 
+    try:
+        import compact_preflight
+        active_conflicts = compact_preflight.conflicts(payload)
+    except (OSError, ValueError, TypeError):
+        active_conflicts = []
+    if active_conflicts:
+        backup = compact_preflight.backup_conflicts(active_conflicts)
+        record_event(
+            payload,
+            "preflight_conflict",
+            backup=str(backup) if backup else None,
+            sources=[item["path"] for item in active_conflicts],
+        )
+        return {}
+
     turn_id = payload.get("turn_id")
     if state.get("turn_id") != turn_id:
         state["turn_id"] = turn_id

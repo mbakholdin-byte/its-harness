@@ -13,6 +13,8 @@ import json
 import os
 import sys
 
+import compact_preflight
+
 plugin_root = os.environ.get("PLUGIN_ROOT", "")
 memory_index = os.path.join(plugin_root, "memory", "INDEX.md")
 registry_path = os.path.join(plugin_root, "memory", "active-domain.json")
@@ -49,6 +51,14 @@ if os.path.exists(memory_index):
     parts.append("память: agent.md -> INDEX -> topics -> journal")
 else:
     parts.append("память не инициализирована — запустите bootstrap-опросник для настройки memory/")
+
+try:
+    payload = json.load(sys.stdin)
+except (ValueError, TypeError):
+    payload = {}
+warning = compact_preflight.warning(payload)
+if warning:
+    parts.append(warning)
 
 msg = "ITS Harness: " + "; ".join(parts) + "."
 

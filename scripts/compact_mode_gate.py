@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import importlib.util
 import json
 import os
@@ -16,18 +17,29 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MODULE_PATH = HERE / "compact_mode.py"
 RUNNER_PATH = HERE / "compact_bashrun.py"
+PREFLIGHT_PATH = HERE / "compact_preflight.py"
+SESSION_START_PATH = HERE / "session_start.py"
 
 
-def load_module():
-    if not MODULE_PATH.exists():
+def load_named_module(path, name):
+    if not path.exists():
         return None
-    spec = importlib.util.spec_from_file_location("compact_mode", MODULE_PATH)
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
+def load_module():
+    return load_named_module(MODULE_PATH, "compact_mode")
+
+
+def load_preflight():
+    return load_named_module(PREFLIGHT_PATH, "compact_preflight")
+
+
 compact = load_module()
+preflight = load_preflight()
 
 
 class CompactModeTests(unittest.TestCase):
@@ -40,8 +52,12 @@ class CompactModeTests(unittest.TestCase):
         self.plugin_data.mkdir()
         self.old_plugin_data = os.environ.get("PLUGIN_DATA")
         self.old_db = os.environ.get("ITS_COMPACT_RUNTIME_DB")
+        self.old_home = os.environ.get("ITS_COMPACT_MINIMAX_HOME")
+        self.old_mcpil = os.environ.get("MCPIL_DISABLED")
         os.environ["PLUGIN_DATA"] = str(self.plugin_data)
         os.environ.pop("ITS_COMPACT_RUNTIME_DB", None)
+        os.environ.pop("ITS_COMPACT_MINIMAX_HOME", None)
+        os.environ.pop("MCPIL_DISABLED", None)
         self.file = self.cwd / "large.txt"
         self.file.write_text(
             "".join(f"line-{i:03d}-" + "x" * 90 + "\n" for i in range(200)),
@@ -66,6 +82,14 @@ class CompactModeTests(unittest.TestCase):
             os.environ.pop("ITS_COMPACT_RUNTIME_DB", None)
         else:
             os.environ["ITS_COMPACT_RUNTIME_DB"] = self.old_db
+        if self.old_home is None:
+            os.environ.pop("ITS_COMPACT_MINIMAX_HOME", None)
+        else:
+            os.environ["ITS_COMPACT_MINIMAX_HOME"] = self.old_home
+        if self.old_mcpil is None:
+            os.environ.pop("MCPIL_DISABLED", None)
+        else:
+            os.environ["MCPIL_DISABLED"] = self.old_mcpil
         self.temp.cleanup()
 
     def payload(self, event="PreToolUse", tool="glob", path=None, command=None,
@@ -110,6 +134,19 @@ class CompactModeTests(unittest.TestCase):
         con.close()
         os.environ["ITS_COMPACT_RUNTIME_DB"] = str(db)
         return db
+
+    def make_payload_guard(self, disabled=False, malformed=False):
+        home = self.root / "minimax-home"
+        guard_dir = home / "v2" / "hook-data" / "projects" / "demo" / "tool-payload-limits"
+        guard_dir.mkdir(parents=True)
+        config = guard_dir / "config.json"
+        if malformed:
+            config.write_text("{broken", encoding="utf-8")
+        else:
+            config.write_text(json.dumps({"disabled": disabled}), encoding="utf-8")
+        (guard_dir / "payload_guard.py").write_text("# test guard\n", encoding="utf-8")
+        os.environ["ITS_COMPACT_MINIMAX_HOME"] = str(home)
+        return config
 
     def test_implementation_exists(self):
         self.assertIsNotNone(compact, "compact_mode.py is not implemented")
@@ -309,6 +346,75 @@ class CompactModeTests(unittest.TestCase):
         result = json.loads(completed.stdout)
         context = result["hookSpecificOutput"]["additionalContext"]
         self.assertIn("следующее окно", context)
+
+    def test_preflight_exists(self):
+        self.assertIsNotNone(preflight, "compact_preflight.py is not implemented")
+
+    @unittest.skipIf(preflight is None, "preflight missing")
+    def test_active_payload_guard_blocks_compact_and_preserves_original(self):
+        config = self.make_payload_guard(disabled=False)
+        original = config.read_bytes()
+        result = self.handle(self.payload(tool="glob"))
+        self.assertEqual(result, {})
+        manifests = list((self.plugin_data / "compact-mode" / "backups").glob("*/manifest.json"))
+        self.assertEqual(len(manifests), 1)
+        manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
+        self.assertEqual(manifest["original_path"], str(config))
+        self.assertEqual(manifest["sha256"], hashlib.sha256(original).hexdigest())
+        backup = manifests[0].parent / config.name
+        self.assertEqual(backup.read_bytes(), original)
+        self.assertEqual(config.read_bytes(), original)
+
+    @unittest.skipIf(preflight is None, "preflight missing")
+    def test_disabled_payload_guard_allows_compact(self):
+        self.make_payload_guard(disabled=True)
+        self.assertEqual(preflight.conflicts(self.payload()), [])
+        result = self.handle(self.payload(tool="glob"))
+        self.assertNotIn("permissionDecision", result.get("hookSpecificOutput", {}))
+
+    @unittest.skipIf(preflight is None, "preflight missing")
+    def test_minimax_data_dir_is_used_as_runtime_home(self):
+        home = self.root / "runtime-home"
+        os.environ["MINIMAX_DATA_DIR"] = str(home)
+        self.assertEqual(preflight.runtime_home(), home)
+        os.environ.pop("MINIMAX_DATA_DIR", None)
+
+    @unittest.skipIf(preflight is None, "preflight missing")
+    def test_mcpil_disabled_env_allows_compact(self):
+        self.make_payload_guard(disabled=False)
+        os.environ["MCPIL_DISABLED"] = "1"
+        self.assertEqual(preflight.conflicts(self.payload()), [])
+
+    @unittest.skipIf(preflight is None, "preflight missing")
+    def test_malformed_payload_guard_config_still_blocks(self):
+        config = self.make_payload_guard(malformed=True)
+        original = config.read_bytes()
+        self.assertNotEqual(preflight.conflicts(self.payload()), [])
+        self.assertEqual(config.read_bytes(), original)
+
+    @unittest.skipIf(preflight is None, "preflight missing")
+    def test_conflict_backup_is_idempotent(self):
+        self.make_payload_guard(disabled=False)
+        conflicts = preflight.conflicts(self.payload())
+        first = preflight.backup_conflicts(conflicts)
+        second = preflight.backup_conflicts(conflicts)
+        self.assertEqual(first, second)
+        self.assertEqual(len(list((self.plugin_data / "compact-mode" / "backups").glob("*/manifest.json"))), 1)
+
+    @unittest.skipIf(preflight is None, "preflight missing")
+    def test_session_start_warns_with_disable_instruction(self):
+        self.make_payload_guard(disabled=False)
+        completed = subprocess.run(
+            [sys.executable, str(SESSION_START_PATH)],
+            input=json.dumps(self.payload(event="SessionStart", tool="")),
+            text=True, encoding="utf-8", errors="replace",
+            capture_output=True, timeout=10,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        message = json.loads(completed.stdout)["systemMessage"]
+        self.assertIn("payload-guard", message)
+        self.assertIn("MCPIL_DISABLED=1", message)
+        self.assertIn("disabled", message)
 
 
 if __name__ == "__main__":
