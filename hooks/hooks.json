@@ -23,6 +23,46 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "Compact mode turn",
+            "command": "python3 \"$PLUGIN_ROOT/scripts/compact_mode.py\"",
+            "commandWindows": "python \"%PLUGIN_ROOT%\\scripts\\compact_mode.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "Compact mode payload and budget",
+            "command": "python3 \"$PLUGIN_ROOT/scripts/compact_mode.py\"",
+            "commandWindows": "python \"%PLUGIN_ROOT%\\scripts\\compact_mode.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "read|write|edit|multiedit",
+        "hooks": [
+          {
+            "type": "command",
+            "name": "Compact mode read state",
+            "command": "python3 \"$PLUGIN_ROOT/scripts/compact_mode.py\"",
+            "commandWindows": "python \"%PLUGIN_ROOT%\\scripts\\compact_mode.py\"",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

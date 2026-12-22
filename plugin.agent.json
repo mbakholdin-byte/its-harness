@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "its-harness",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Agent discipline harness: anti-loop, plan mode, verification gates, review loop, deep research.",
   "author": {
     "name": "NPO ITS"

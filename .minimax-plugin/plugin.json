@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "its-harness",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "displayName": "ITS Harness",
   "author": "NPO ITS",
   "category": "Productivity",
@@ -13,6 +13,7 @@
   ],
   "icon": "icon.png",
   "apps": [],
+  "mcpServers": [],
   "skills": [
     "skills/self-correction/SKILL.md",
     "skills/unstuck/SKILL.md",
@@ -21,6 +22,7 @@
     "skills/auto-verify/SKILL.md",
     "skills/deep-research/SKILL.md",
     "skills/agent-dispatch/SKILL.md",
+    "skills/compact-mode/SKILL.md",
     "skills/verdict-file/SKILL.md",
     "skills/verifier-pass/SKILL.md"
   ],

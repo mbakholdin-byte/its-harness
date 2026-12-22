@@ -1,0 +1,20 @@
+{
+  "name": "its-harness",
+  "interface": {
+    "displayName": "ITS Harness"
+  },
+  "plugins": [
+    {
+      "name": "its-harness",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
